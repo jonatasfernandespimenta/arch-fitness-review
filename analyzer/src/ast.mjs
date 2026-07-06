@@ -77,3 +77,18 @@ export function computeComplexity(project, dir) {
   }
   return { functions, files };
 }
+
+export function computeAbstractness(project, dir) {
+  const map = new Map();
+  for (const sf of project.getSourceFiles()) {
+    const file = toPosix(dir, sf.getFilePath());
+    const interfaces = sf.getInterfaces().length;
+    const classes = sf.getClasses();
+    const abstractClasses = classes.filter(c => c.isAbstract()).length;
+    const concrete = classes.length - abstractClasses;
+    const abstract = interfaces + abstractClasses;
+    const total = abstract + concrete;
+    map.set(file, total === 0 ? 0 : abstract / total);
+  }
+  return map;
+}
