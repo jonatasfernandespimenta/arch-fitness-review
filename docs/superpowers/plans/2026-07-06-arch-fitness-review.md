@@ -323,11 +323,21 @@ function toPosix(dir, filePath) {
   return relative(dir, filePath).split('\\').join('/');
 }
 
-// Collect named functions + methods (skip anonymous callbacks to keep the inventory meaningful).
+// Collect named functions, variable-assigned arrow/function expressions, and methods
+// (skip anonymous inline callbacks to keep the inventory meaningful).
 function collectFunctions(sourceFile) {
   const out = [];
   for (const fn of sourceFile.getFunctions()) {
     if (fn.getName()) out.push({ node: fn, name: fn.getName() });
+  }
+  // `const foo = () => {}` / `const bar = function () {}`
+  for (const decl of sourceFile.getVariableDeclarations()) {
+    const init = decl.getInitializer();
+    if (!init) continue;
+    const k = init.getKind();
+    if (k === SyntaxKind.ArrowFunction || k === SyntaxKind.FunctionExpression) {
+      out.push({ node: init, name: decl.getName() });
+    }
   }
   for (const cls of sourceFile.getClasses()) {
     for (const m of cls.getMethods()) out.push({ node: m, name: `${cls.getName() ?? 'Class'}.${m.getName()}` });
