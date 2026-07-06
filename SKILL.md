@@ -16,29 +16,29 @@ signals; a human decides. Never say code is "wrong"; say the PR "increased risk 
 ```bash
 node <skill>/scripts/run-pr.mjs <PR-number-or-URL>
 ```
-This prints the path to `delta.json`. Read it. If the repo has no analyzable TS/JS in
+This prints the path to `delta.json`. Read it. The file is shaped `{ pr, baseRefName, headRefName, changed, delta: { … } }`. All metric fields referenced below live inside that inner `delta` object (e.g. `delta.cycles.new`, `delta.semanticDupShortlist`). If the repo has no analyzable TS/JS in
 the diff, tell the user "nothing to analyze" and stop — do not post.
 
 ## 3. Interpret the LLM layer (over delta.json, not the raw repo)
-- **Semantic duplication:** for each `semanticDupShortlist` entry, compare the `new`
+- **Semantic duplication:** for each `delta.semanticDupShortlist` entry, compare the `new`
   function against its `candidates` by signature/intent. Only report a pair if they
   plausibly implement the same logic. Hedge ("may duplicate").
-- **Conascence:** from `conascence`, keep only candidates that look load-bearing (a
+- **Conascence:** from `delta.conascence`, keep only candidates that look load-bearing (a
   status/enum string duplicated across modules; a high-arity positional signature).
-- **Cohesion:** narrate `cohesion.worsened` — a class gaining an unrelated component
+- **Cohesion:** narrate `delta.cohesion.worsened` — a class gaining an unrelated component
   may be taking on a second responsibility. Ask, don't assert.
 
 ## 4. Compute risk level
-- **High** if: any new cycle, any new boundary violation, or a CC crossing
-  `maxCyclomaticComplexity` by >50%, or a main-sequence `distance` above `failDistanceAbove`.
-- **Medium** if: any CC increase, instability rise above `warnInstabilityIncreaseAbove`,
-  cohesion worsened, or new duplication.
+- **High** if: any new cycle in `delta.cycles`, any new boundary violation in `delta.boundaryViolations`, or a CC crossing
+  `maxCyclomaticComplexity` by >50%, or `delta.mainSequence.distance` above `failDistanceAbove`.
+- **Medium** if: any CC increase in `delta.complexity`, instability rise above `warnInstabilityIncreaseAbove` in `delta.mainSequence`,
+  `delta.cohesion` worsened, or new duplication in `delta.duplication`.
 - **Low** otherwise.
 
 ## 5. Render the report (Markdown + Mermaid)
 Sections, in order: Summary · Risk level · Architectural delta (table: metric,
-before → after, note) · Main sequence (table: module, A, I, D, zone) · Dependency
-graph (Mermaid; mark NEW cycles/violations in red) · Reviewer questions.
+before → after, note) · Main sequence (table: module from `delta.mainSequence.modules`, A, I, D, zone) · Dependency
+graph (Mermaid; mark NEW cycles/violations from `delta.cycles.new` and `delta.boundaryViolations.new` in red) · Reviewer questions.
 
 Zones: near line = healthy; low A + low I = **zone of pain**; high A + high I =
 **zone of uselessness**.
