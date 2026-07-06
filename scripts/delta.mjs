@@ -56,7 +56,8 @@ export function computeDelta({ base, head, churn = {}, changed = [] }) {
   for (const f of head.functions) {
     if (!changedSet.has(f.file) || baseByName.has(f.name)) continue; // must be new
     const fTokens = new Set(tokens(f.name));
-    const candidates = head.functions
+    // candidates must be functions that already existed in base—signal is recreated logic, not new-vs-new
+    const candidates = existingHead
       .filter(o => o.file !== f.file && tokens(o.name).some(t => fTokens.has(t)))
       .slice(0, 5)
       .map(o => ({ file: o.file, name: o.name, signature: o.signature }));
