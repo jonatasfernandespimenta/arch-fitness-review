@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// scripts/run-pr.mjs
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { analyze } from '../analyzer/src/index.mjs';
+import { computeDelta } from './delta.mjs';
+import { computeChurn } from './churn.mjs';
+
+const SRC_RE = /\.(ts|tsx|js|jsx)$/;
+
+export function changedTsFiles(diffOutput) {
+  return diffOutput.split('\n').map(s => s.trim())
+    .filter(f => f.length > 0 && SRC_RE.test(f) && !f.endsWith('.d.ts'));
+}
+
+function git(repo, args) {
+  return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+}
+
+async function main() {
+  const pr = process.argv[2];
+  const repoIdx = process.argv.indexOf('--repo');
+  const repo = repoIdx === -1 ? process.cwd() : process.argv[repoIdx + 1];
+  if (!pr) { console.error('usage: run-pr <pr-number-or-url> [--repo <dir>]'); process.exit(1); }
+
+  // Resolve base/head via gh. Run with cwd: repo so gh infers owner/repo from
+  // the repo dir — do NOT pass a directory to --repo (that flag expects OWNER/REPO).
+  const meta = JSON.parse(
+    execFileSync('gh', ['pr', 'view', pr, '--json', 'baseRefName,headRefOid,headRefName'],
+      { cwd: repo, encoding: 'utf8' }).trim(),
+  );
+  git(repo, ['fetch', 'origin', meta.baseRefName]);
+  // Compare against the merge-base (not the base branch tip) so unrelated
+  // commits landed on the base branch after the PR was forked don't skew the delta.
+  const baseSha = git(repo, ['merge-base', `origin/${meta.baseRefName}`, meta.headRefOid]).trim();
+  const headSha = meta.headRefOid;
+  const changed = changedTsFiles(git(repo, ['diff', '--name-only', `${baseSha}...${headSha}`]));
+
+  console.error(`[run-pr] pr=${pr} base=${baseSha} head=${headSha} changed=${changed.length} files`);
+
+  const work = mkdtempSync(join(tmpdir(), 'arch-fitness-'));
+  const baseTree = join(work, 'base');
+  const headTree = join(work, 'head');
+  git(repo, ['worktree', 'add', '--detach', baseTree, baseSha]);
+  git(repo, ['worktree', 'add', '--detach', headTree, headSha]);
+  try {
+    const base = await analyze(baseTree, { changed });
+    const head = await analyze(headTree, { changed });
+    const churn = computeChurn(repo, { sinceDays: 60 });
+    const delta = computeDelta({ base, head, churn, changed });
+    const outPath = join(work, 'delta.json');
+    writeFileSync(outPath, JSON.stringify({ pr, baseRefName: meta.baseRefName, headRefName: meta.headRefName, changed, delta }, null, 2));
+    console.log(outPath);
+  } finally {
+    try { git(repo, ['worktree', 'remove', '--force', baseTree]); }
+    catch (e) { console.error(`[run-pr] failed to remove base worktree: ${e.message}`); }
+    try { git(repo, ['worktree', 'remove', '--force', headTree]); }
+    catch (e) { console.error(`[run-pr] failed to remove head worktree: ${e.message}`); }
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main();
