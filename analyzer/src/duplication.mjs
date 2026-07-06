@@ -25,6 +25,7 @@ export async function computeDuplication(dir) {
       '--reporters', 'json',
       '--output', outDir,
       '--no-gitignore',
+      '--ignore', '**/node_modules/**',
       '--min-lines', String(MIN_LINES),
       '--min-tokens', String(MIN_TOKENS),
       '--silent',
