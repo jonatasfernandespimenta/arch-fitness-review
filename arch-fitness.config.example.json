@@ -1,0 +1,10 @@
+{
+  "layers": [
+    { "name": "domain",         "path": "src/domain",         "mayDependOn": [] },
+    { "name": "application",    "path": "src/application",    "mayDependOn": ["domain"] },
+    { "name": "infrastructure", "path": "src/infrastructure", "mayDependOn": ["application", "domain"] }
+  ],
+  "thresholds": { "maxCyclomaticComplexity": 10, "maxFunctionLength": 80, "maxNewDependencyCycles": 0 },
+  "mainSequence": { "warnDistanceAbove": 0.4, "failDistanceAbove": 0.7 },
+  "coupling": { "warnInstabilityIncreaseAbove": 0.2 }
+}
