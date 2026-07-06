@@ -3,10 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": { "arch-fitness": "./src/index.mjs" },
+  "bin": {
+    "arch-fitness": "./src/index.mjs"
+  },
   "dependencies": {
     "dependency-cruiser": "^17",
+    "jscpd": "^5",
     "ts-morph": "^28",
-    "jscpd": "^5"
+    "typescript": "^6"
   }
 }
