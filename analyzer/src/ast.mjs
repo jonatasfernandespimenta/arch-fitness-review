@@ -134,3 +134,30 @@ export function computeCohesion(project, dir) {
   }
   return out;
 }
+
+export function computeConascence(project, dir, opts = {}) {
+  const maxParams = opts.maxParams ?? 4;
+  const literalFiles = new Map(); // literal -> Set<file>
+  const out = [];
+  for (const sf of project.getSourceFiles()) {
+    const file = toPosix(dir, sf.getFilePath());
+    sf.forEachDescendant((d) => {
+      if (d.getKind() === SyntaxKind.StringLiteral) {
+        const v = d.getLiteralText();
+        if (v && v.length >= 3) {
+          if (!literalFiles.has(v)) literalFiles.set(v, new Set());
+          literalFiles.get(v).add(file);
+        }
+      }
+    });
+    for (const { node, name } of collectFunctions(sf)) {
+      if (node.getParameters().length >= maxParams) {
+        out.push({ kind: 'position', function: name, file, params: node.getParameters().length });
+      }
+    }
+  }
+  for (const [literal, files] of literalFiles) {
+    if (files.size >= 2) out.push({ kind: 'name', literal, files: [...files] });
+  }
+  return out;
+}
