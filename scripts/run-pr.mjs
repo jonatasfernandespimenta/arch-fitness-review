@@ -28,10 +28,13 @@ async function main() {
   // Resolve base/head via gh. Run with cwd: repo so gh infers owner/repo from
   // the repo dir — do NOT pass a directory to --repo (that flag expects OWNER/REPO).
   const meta = JSON.parse(
-    execFileSync('gh', ['pr', 'view', pr, '--json', 'baseRefName,headRefOid,headRefName'],
+    execFileSync('gh', ['pr', 'view', pr, '--json', 'number,baseRefName,headRefOid,headRefName'],
       { cwd: repo, encoding: 'utf8' }).trim(),
   );
   git(repo, ['fetch', 'origin', meta.baseRefName]);
+  // Fetch the PR head commit explicitly via the pull ref so headRefOid is a local
+  // object even for fork PRs or heads not yet fetched into this repo.
+  git(repo, ['fetch', 'origin', `pull/${meta.number}/head`]);
   // Compare against the merge-base (not the base branch tip) so unrelated
   // commits landed on the base branch after the PR was forked don't skew the delta.
   const baseSha = git(repo, ['merge-base', `origin/${meta.baseRefName}`, meta.headRefOid]).trim();
@@ -43,9 +46,10 @@ async function main() {
   const work = mkdtempSync(join(tmpdir(), 'arch-fitness-'));
   const baseTree = join(work, 'base');
   const headTree = join(work, 'head');
-  git(repo, ['worktree', 'add', '--detach', baseTree, baseSha]);
-  git(repo, ['worktree', 'add', '--detach', headTree, headSha]);
+  const created = [];
   try {
+    git(repo, ['worktree', 'add', '--detach', baseTree, baseSha]); created.push(baseTree);
+    git(repo, ['worktree', 'add', '--detach', headTree, headSha]); created.push(headTree);
     const base = await analyze(baseTree, { changed });
     const head = await analyze(headTree, { changed });
     const churn = computeChurn(repo, { sinceDays: 60 });
@@ -54,11 +58,14 @@ async function main() {
     writeFileSync(outPath, JSON.stringify({ pr, baseRefName: meta.baseRefName, headRefName: meta.headRefName, changed, delta }, null, 2));
     console.log(outPath);
   } finally {
-    try { git(repo, ['worktree', 'remove', '--force', baseTree]); }
-    catch (e) { console.error(`[run-pr] failed to remove base worktree: ${e.message}`); }
-    try { git(repo, ['worktree', 'remove', '--force', headTree]); }
-    catch (e) { console.error(`[run-pr] failed to remove head worktree: ${e.message}`); }
+    // Remove every worktree we actually created, even if analysis or the second add threw.
+    for (const tree of created) {
+      try { git(repo, ['worktree', 'remove', '--force', tree]); }
+      catch (e) { console.error(`[run-pr] failed to remove worktree ${tree}: ${e.message}`); }
+    }
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((e) => { console.error(`[run-pr] ${e?.message ?? e}`); process.exit(1); });
+}
