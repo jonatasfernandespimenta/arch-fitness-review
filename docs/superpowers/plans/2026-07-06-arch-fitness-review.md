@@ -12,7 +12,7 @@
 
 - **Runtime:** Node 20+, pure ESM (`.mjs`), no TypeScript build step for the analyzer itself.
 - **Tests:** built-in `node:test` + `node:assert/strict` only. No test framework dependency. Run with `node --test`.
-- **Dependencies (exact, analyzer/package.json):** `dependency-cruiser@^17`, `ts-morph@^28`, `jscpd@^5`. Nothing else. (dependency-cruiser is pinned to `^17` because `@18` requires Node ≥22; `17.4.3` supports `^20.12`.)
+- **Dependencies (exact, analyzer/package.json):** `dependency-cruiser@^17`, `ts-morph@^28`, `jscpd@^5`, `typescript@^6`. (dependency-cruiser is pinned to `^17` because `@18` requires Node ≥22; `17.4.3` supports `^20.12`. `typescript` is required because dependency-cruiser resolves `.ts` imports through a real, resolvable TypeScript compiler — ts-morph's bundled copy does not satisfy it.)
 - **CC substitution:** cyclomatic complexity is computed in the ts-morph pass by counting decision nodes; do NOT add `ts-complex`.
 - **Instability formula (authoritative):** `I = Ce / (Ca + Ce)`, `Ce` = efferent (outgoing) coupling, `Ca` = afferent (incoming). If `Ca+Ce === 0`, `I = 0`.
 - **Distance formula:** `D = |A + I − 1|`.
