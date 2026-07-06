@@ -12,7 +12,7 @@
 
 - **Runtime:** Node 20+, pure ESM (`.mjs`), no TypeScript build step for the analyzer itself.
 - **Tests:** built-in `node:test` + `node:assert/strict` only. No test framework dependency. Run with `node --test`.
-- **Dependencies (exact, analyzer/package.json):** `dependency-cruiser@^18`, `ts-morph@^28`, `jscpd@^5`. Nothing else.
+- **Dependencies (exact, analyzer/package.json):** `dependency-cruiser@^17`, `ts-morph@^28`, `jscpd@^5`. Nothing else. (dependency-cruiser is pinned to `^17` because `@18` requires Node ≥22; `17.4.3` supports `^20.12`.)
 - **CC substitution:** cyclomatic complexity is computed in the ts-morph pass by counting decision nodes; do NOT add `ts-complex`.
 - **Instability formula (authoritative):** `I = Ce / (Ca + Ce)`, `Ce` = efferent (outgoing) coupling, `Ca` = afferent (incoming). If `Ca+Ce === 0`, `I = 0`.
 - **Distance formula:** `D = |A + I − 1|`.
@@ -87,7 +87,7 @@ arch-fitness.config.example.json
   "type": "module",
   "bin": { "arch-fitness": "./src/index.mjs" },
   "dependencies": {
-    "dependency-cruiser": "^18",
+    "dependency-cruiser": "^17",
     "ts-morph": "^28",
     "jscpd": "^5"
   }

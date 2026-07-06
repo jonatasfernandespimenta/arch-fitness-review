@@ -5,7 +5,7 @@
   "type": "module",
   "bin": { "arch-fitness": "./src/index.mjs" },
   "dependencies": {
-    "dependency-cruiser": "^18",
+    "dependency-cruiser": "^17",
     "ts-morph": "^28",
     "jscpd": "^5"
   }

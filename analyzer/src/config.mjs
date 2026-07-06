@@ -26,7 +26,6 @@ export function buildForbiddenRules(config) {
   const rules = [
     { name: 'no-circular', severity: 'warn', from: {}, to: { circular: true } },
   ];
-  const byName = new Map(config.layers.map(l => [l.name, l]));
   for (const layer of config.layers) {
     const allowed = new Set(layer.mayDependOn);
     const forbiddenPaths = config.layers
