@@ -92,3 +92,45 @@ export function computeAbstractness(project, dir) {
   }
   return map;
 }
+
+export function computeCohesion(project, dir) {
+  const out = [];
+  for (const sf of project.getSourceFiles()) {
+    const file = toPosix(dir, sf.getFilePath());
+    for (const cls of sf.getClasses()) {
+      const methods = cls.getMethods();
+      if (methods.length < 2) continue;
+      const names = methods.map(m => m.getName());
+      const index = new Map(names.map((n, i) => [n, i]));
+      const parent = names.map((_, i) => i);
+      const find = (x) => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+      const union = (a, b) => { parent[find(a)] = find(b); };
+
+      // record each method's field accesses (this.<field>) and self-calls (this.<method>())
+      const fieldsUsed = methods.map((m) => {
+        const fields = new Set();
+        m.forEachDescendant((d) => {
+          if (d.getKind() === SyntaxKind.PropertyAccessExpression &&
+              d.getExpression().getKind() === SyntaxKind.ThisKeyword) {
+            fields.add(d.getName());
+          }
+        });
+        return fields;
+      });
+      // edge if two methods share a field
+      for (let i = 0; i < methods.length; i++) {
+        for (let j = i + 1; j < methods.length; j++) {
+          const shared = [...fieldsUsed[i]].some(f => fieldsUsed[j].has(f));
+          if (shared) union(i, j);
+        }
+      }
+      // edge if method i calls method j (this.j())
+      for (let i = 0; i < methods.length; i++) {
+        for (const f of fieldsUsed[i]) if (index.has(f)) union(i, index.get(f));
+      }
+      const roots = new Set(names.map((_, i) => find(i)));
+      out.push({ class: cls.getName() ?? 'Anonymous', file, lcom4: roots.size });
+    }
+  }
+  return out;
+}
