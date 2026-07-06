@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { loadConfig } from '../src/config.mjs';
 import { analyzeDependencies } from '../src/dependencies.mjs';
 
@@ -30,4 +32,24 @@ test('analyzeDependencies detects cycle, boundary violation, coupling, graph', a
   for (const p of allPaths) {
     assert.ok(!p.startsWith('/') && !p.includes('..'), `path not repo-relative: ${p}`);
   }
+});
+
+test('analyzeDependencies emits repo-relative paths even under a symlinked tmpdir', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'deps-sym-'));
+  mkdirSync(join(root, 'src'), { recursive: true });
+  writeFileSync(join(root, 'src', 'x.ts'), `import { y } from './y';\nexport const x = () => y;\n`);
+  writeFileSync(join(root, 'src', 'y.ts'), `import { x } from './x';\nexport const y = () => x;\n`);
+  const cfg = loadConfig(root);
+  const r = await analyzeDependencies(root, cfg);
+  const allPaths = [
+    ...r.modules.map(m => m.source),
+    ...Object.keys(r.graph),
+    ...Object.values(r.graph).flat(),
+    ...r.cycles.flat(),
+  ];
+  for (const p of allPaths) {
+    assert.ok(!p.startsWith('/') && !p.includes('..'), `path not repo-relative: ${p}`);
+  }
+  // the cycle members must be the clean module names
+  assert.ok(r.cycles.flat().some(p => p === 'src/x.ts' || p === 'src/y.ts'), `cycle members not normalized: ${JSON.stringify(r.cycles)}`);
 });

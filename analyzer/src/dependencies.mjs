@@ -1,8 +1,23 @@
 import { cruise } from 'dependency-cruiser';
-import { relative, isAbsolute } from 'node:path';
+import { relative, isAbsolute, join } from 'node:path';
+import { realpathSync } from 'node:fs';
 import { buildForbiddenRules } from './config.mjs';
 
+function safeReal(p) { try { return realpathSync(p); } catch { return p; } }
+
 export async function analyzeDependencies(dir, config) {
+  // dependency-cruiser (via enhanced-resolve) resolves symlinks internally,
+  // then relativizes source/resolved paths against whatever `baseDir` it was
+  // given. If `baseDir` isn't itself canonical (e.g. macOS tmpdir()'s
+  // /var -> /private/var symlink), the resolver's realpath'd absolute path
+  // and the non-canonical baseDir diverge at the filesystem root, and
+  // dependency-cruiser bakes an already-mangled `../../private/var/...`
+  // relative string into its output (sometimes even emitting duplicate
+  // module entries for the same physical file: one clean, one mangled).
+  // That happens before we ever see the result, so re-relativizing after
+  // the fact can't undo it — the base passed to cruise() itself must be
+  // canonical.
+  const base = safeReal(dir);
   const { output } = await cruise(
     ['.'],
     {
@@ -12,12 +27,12 @@ export async function analyzeDependencies(dir, config) {
       doNotFollow: { path: 'node_modules' },
       ruleSet: { forbidden: buildForbiddenRules(config) },
       enhancedResolveOptions: { extensions: ['.ts', '.tsx', '.js', '.jsx'] },
-      baseDir: dir,
+      baseDir: base,
     },
   );
   const rel = (p) => {
-    const r = isAbsolute(p) ? relative(dir, p) : p.replace(/^\.\//, '');
-    return r.split('\\').join('/');
+    const abs = isAbsolute(p) ? safeReal(p) : safeReal(join(base, p));
+    return relative(base, abs).split('\\').join('/');
   };
 
   const modules = [];
