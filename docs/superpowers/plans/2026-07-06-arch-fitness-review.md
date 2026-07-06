@@ -1218,7 +1218,11 @@ import assert from 'node:assert/strict';
 import { computeDelta } from '../delta.mjs';
 
 const base = {
-  functions: [{ file: 'src/o.ts', name: 'process', cc: 7, loc: 10, params: 1, signature: 'process()' }],
+  functions: [
+    { file: 'src/o.ts', name: 'process', cc: 7, loc: 10, params: 1, signature: 'process()' },
+    // computeTotal already EXISTS in base -> a valid dup candidate for new code
+    { file: 'src/q.ts', name: 'computeTotal', cc: 2, loc: 5, params: 1, signature: 'computeTotal(x)' },
+  ],
   modules: [{ source: 'src/o.ts', instability: 0.3, abstractness: 0, distance: 0.7 }],
   cohesion: [{ class: 'O', file: 'src/o.ts', lcom4: 1 }],
   cycles: [], boundaryViolations: [], duplication: [], blastRadius: [], conascence: [], files: [],
@@ -1227,7 +1231,7 @@ const head = {
   functions: [
     { file: 'src/o.ts', name: 'process', cc: 16, loc: 30, params: 1, signature: 'process()' },
     { file: 'src/p.ts', name: 'calculateTotalPrice', cc: 2, loc: 5, params: 1, signature: 'calculateTotalPrice(x)' },
-    { file: 'src/q.ts', name: 'computeTotal', cc: 2, loc: 5, params: 1, signature: 'computeTotal(x)' },
+    { file: 'src/q.ts', name: 'computeTotal', cc: 2, loc: 5, params: 1, signature: 'computeTotal(x)' }, // unchanged, pre-existing
   ],
   modules: [{ source: 'src/o.ts', instability: 0.8, abstractness: 0, distance: 0.2 }],
   cohesion: [{ class: 'O', file: 'src/o.ts', lcom4: 3 }],
@@ -1245,11 +1249,24 @@ test('computeDelta surfaces CC increase, new cycle, cohesion drop, instability r
   assert.ok(d.hotspots.some(h => h.file === 'src/o.ts' && h.churn === 34));
 });
 
-test('computeDelta builds semantic-dup shortlist for new functions', () => {
+test('computeDelta shortlists a new function against a pre-existing token-similar one', () => {
   const d = computeDelta({ base, head, changed: ['src/p.ts', 'src/q.ts'] });
   const entry = d.semanticDupShortlist.find(s => s.new.name === 'calculateTotalPrice');
   assert.ok(entry, 'new function shortlisted');
-  assert.ok(entry.candidates.some(c => c.name === 'computeTotal'), 'token-similar candidate found');
+  assert.ok(entry.candidates.some(c => c.name === 'computeTotal'), 'pre-existing token-similar candidate found');
+  // computeTotal pre-existed, so it is NOT itself a "new" entry
+  assert.ok(!d.semanticDupShortlist.some(s => s.new.name === 'computeTotal'), 'existing function is not treated as new');
+});
+
+test('computeDelta does not pair two new functions with each other', () => {
+  const b = { ...base, functions: [{ file: 'src/o.ts', name: 'process', cc: 7, loc: 10, params: 1, signature: 'process()' }] };
+  const h = { ...head, functions: [
+    { file: 'src/p.ts', name: 'calculateTotalPrice', cc: 2, loc: 5, params: 1, signature: 'calculateTotalPrice(x)' },
+    { file: 'src/q.ts', name: 'computeTotalAmount', cc: 2, loc: 5, params: 1, signature: 'computeTotalAmount(x)' },
+  ] };
+  const d = computeDelta({ base: b, head: h, changed: ['src/p.ts', 'src/q.ts'] });
+  // both share token "total" but BOTH are new -> neither is a candidate (candidates must pre-exist)
+  assert.equal(d.semanticDupShortlist.length, 0);
 });
 ```
 
@@ -1315,12 +1332,14 @@ export function computeDelta({ base, head, churn = {}, changed = [] }) {
     .sort((a, b) => (b.churn * b.cc) - (a.churn * a.cc));
 
   const changedSet = new Set(changed);
+  // candidates are PRE-EXISTING functions (present in base) — the signal is
+  // "did this new function recreate logic that already existed?", not new-vs-new.
   const existingHead = head.functions.filter(f => baseByName.has(f.name));
   const shortlist = [];
   for (const f of head.functions) {
-    if (!changedSet.has(f.file) || baseByName.has(f.name)) continue; // must be new
+    if (!changedSet.has(f.file) || baseByName.has(f.name)) continue; // f must be new
     const fTokens = new Set(tokens(f.name));
-    const candidates = head.functions
+    const candidates = existingHead
       .filter(o => o.file !== f.file && tokens(o.name).some(t => fTokens.has(t)))
       .slice(0, 5)
       .map(o => ({ file: o.file, name: o.name, signature: o.signature }));
