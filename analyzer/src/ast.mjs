@@ -124,7 +124,7 @@ export function computeCohesion(project, dir) {
           if (shared) union(i, j);
         }
       }
-      // edge if method i calls method j (this.j())
+      // edge if method i calls method j (this.j()); relies on TS not allowing field and method to share a name
       for (let i = 0; i < methods.length; i++) {
         for (const f of fieldsUsed[i]) if (index.has(f)) union(i, index.get(f));
       }
