@@ -17,5 +17,9 @@ test('computeComplexity reports CC, loc, params, signature per function', () => 
   assert.match(classify.signature, /classify\(/);
   const noop = functions.find(f => f.name === 'noop');
   assert.equal(noop.cc, 1);
+  const pick = functions.find(f => f.name === 'pick');
+  assert.equal(pick.cc, 2);
+  assert.equal(pick.params, 1);
+  assert.equal(pick.file, 'src/order.ts');
   assert.ok(files.some(f => f.file === 'src/order.ts' && f.loc > 0));
 });

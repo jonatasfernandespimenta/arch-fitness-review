@@ -11,3 +11,5 @@ export function classify(n: number, flag: boolean): string {
 }
 
 export function noop(): void {}
+
+export const pick = (x: number) => (x > 0 ? "pos" : "neg");
