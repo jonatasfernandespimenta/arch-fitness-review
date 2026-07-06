@@ -1,0 +1,12 @@
+{
+  "name": "arch-fitness-analyzer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "arch-fitness": "./src/index.mjs" },
+  "dependencies": {
+    "dependency-cruiser": "^18",
+    "ts-morph": "^28",
+    "jscpd": "^5"
+  }
+}
