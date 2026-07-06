@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { analyze } from '../analyzer/src/index.mjs';
+import { loadConfig } from '../analyzer/src/config.mjs';
 import { computeDelta } from './delta.mjs';
 import { computeChurn } from './churn.mjs';
 
@@ -52,10 +53,11 @@ async function main() {
     git(repo, ['worktree', 'add', '--detach', headTree, headSha]); created.push(headTree);
     const base = await analyze(baseTree, { changed });
     const head = await analyze(headTree, { changed });
+    const config = loadConfig(headTree);
     const churn = computeChurn(repo, { sinceDays: 60 });
     const delta = computeDelta({ base, head, churn, changed });
     const outPath = join(work, 'delta.json');
-    writeFileSync(outPath, JSON.stringify({ pr, baseRefName: meta.baseRefName, headRefName: meta.headRefName, changed, delta }, null, 2));
+    writeFileSync(outPath, JSON.stringify({ pr, baseRefName: meta.baseRefName, headRefName: meta.headRefName, changed, config, delta }, null, 2));
     console.log(outPath);
   } finally {
     // Remove every worktree we actually created, even if analysis or the second add threw.

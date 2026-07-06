@@ -1,4 +1,5 @@
 import { cruise } from 'dependency-cruiser';
+import { relative, isAbsolute } from 'node:path';
 import { buildForbiddenRules } from './config.mjs';
 
 export async function analyzeDependencies(dir, config) {
@@ -14,7 +15,10 @@ export async function analyzeDependencies(dir, config) {
       baseDir: dir,
     },
   );
-  const rel = (p) => p.replace(/^\.\//, '');
+  const rel = (p) => {
+    const r = isAbsolute(p) ? relative(dir, p) : p.replace(/^\.\//, '');
+    return r.split('\\').join('/');
+  };
 
   const modules = [];
   const graph = {};

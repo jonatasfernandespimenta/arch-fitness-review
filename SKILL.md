@@ -16,7 +16,7 @@ signals; a human decides. Never say code is "wrong"; say the PR "increased risk 
 ```bash
 node <skill>/scripts/run-pr.mjs <PR-number-or-URL>
 ```
-This prints the path to `delta.json`. Read it. The file is shaped `{ pr, baseRefName, headRefName, changed, delta: { … } }`. All metric fields referenced below live inside that inner `delta` object (e.g. `delta.cycles.new`, `delta.semanticDupShortlist`). If the repo has no analyzable TS/JS in
+This prints the path to `delta.json`. Read it. The file is shaped `{ pr, baseRefName, headRefName, changed, config, delta: { … } }`. All metric fields referenced below live inside that inner `delta` object (e.g. `delta.cycles.new`, `delta.semanticDupShortlist`). The risk thresholds live under `config` (resolved from the head branch's `arch-fitness.config.json`, merged with defaults), e.g. `config.thresholds.maxCyclomaticComplexity`, `config.mainSequence.failDistanceAbove`, `config.coupling.warnInstabilityIncreaseAbove` — not global constants. If the repo has no analyzable TS/JS in
 the diff, tell the user "nothing to analyze" and stop — do not post.
 
 ## 3. Interpret the LLM layer (over delta.json, not the raw repo)
@@ -30,8 +30,8 @@ the diff, tell the user "nothing to analyze" and stop — do not post.
 
 ## 4. Compute risk level
 - **High** if: any new cycle in `delta.cycles`, any new boundary violation in `delta.boundaryViolations`, or a CC crossing
-  `maxCyclomaticComplexity` by >50%, or `delta.mainSequence.distance` above `failDistanceAbove`.
-- **Medium** if: any CC increase in `delta.complexity`, instability rise above `warnInstabilityIncreaseAbove` in `delta.mainSequence`,
+  `config.thresholds.maxCyclomaticComplexity` by >50%, or any `delta.mainSequence.modules[].distance` above `config.mainSequence.failDistanceAbove`.
+- **Medium** if: any CC increase in `delta.complexity`, `delta.coupling.instabilityIncreased` above `config.coupling.warnInstabilityIncreaseAbove`,
   `delta.cohesion` worsened, or new duplication in `delta.duplication`.
 - **Low** otherwise.
 

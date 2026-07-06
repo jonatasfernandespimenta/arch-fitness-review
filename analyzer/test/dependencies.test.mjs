@@ -20,4 +20,14 @@ test('analyzeDependencies detects cycle, boundary violation, coupling, graph', a
   const a = r.modules.find(m => m.source === 'src/a.ts');
   assert.ok(a.ce >= 1 && typeof a.instability === 'number');
   assert.ok(Array.isArray(r.graph['src/a.ts']));
+
+  const allPaths = [
+    ...r.modules.map(m => m.source),
+    ...Object.keys(r.graph),
+    ...Object.values(r.graph).flat(),
+    ...r.cycles.flat(),
+  ];
+  for (const p of allPaths) {
+    assert.ok(!p.startsWith('/') && !p.includes('..'), `path not repo-relative: ${p}`);
+  }
 });
