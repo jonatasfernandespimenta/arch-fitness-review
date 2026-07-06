@@ -1012,23 +1012,40 @@ Expected: FAIL — `Cannot find module '../src/duplication.mjs'`.
 
 ```js
 // analyzer/src/duplication.mjs
-import { jscpd } from 'jscpd';
-import { relative } from 'node:path';
+// jscpd@5 has NO usable programmatic API — drive its CLI as a subprocess,
+// write a JSON report to a scratch dir, parse it. Its own chatter goes to the
+// captured child stdout/stderr, never ours. Explicitly ignore node_modules.
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+
+const execFileAsync = promisify(execFile);
+const require = createRequire(import.meta.url);
 
 export async function computeDuplication(dir) {
-  const clones = await jscpd([dir], {
-    silent: true,
-    gitignore: false,
-    minLines: 5,
-    minTokens: 40,
-    formatsExts: { typescript: ['ts', 'tsx'], javascript: ['js', 'jsx'] },
-  });
-  const rel = (p) => relative(dir, p).split('\\').join('/');
-  return (clones ?? []).map((c) => ({
-    files: [rel(c.duplicationA.sourceId), rel(c.duplicationB.sourceId)],
-    lines: (c.duplicationA.end.line - c.duplicationA.start.line) + 1,
-  }));
+  const jscpdBin = require.resolve('jscpd/run-jscpd.js');
+  const outDir = await mkdtemp(join(tmpdir(), 'jscpd-report-'));
+  try {
+    await execFileAsync(process.execPath, [
+      jscpdBin, dir,
+      '--reporters', 'json', '--output', outDir,
+      '--no-gitignore', '--ignore', '**/node_modules/**',
+      '--min-lines', '5', '--min-tokens', '40', '--silent', '--no-tips',
+    ]);
+    const report = JSON.parse(await readFile(join(outDir, 'jscpd-report.json'), 'utf8'));
+    return (report.duplicates ?? []).map((d) => ({
+      files: [normalize(d.firstFile.name), normalize(d.secondFile.name)],
+      lines: d.lines,
+    }));
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
 }
+
+function normalize(p) { return p.split('\\').join('/'); }
 ```
 
 - [ ] **Step 5: Run test to verify it passes**
