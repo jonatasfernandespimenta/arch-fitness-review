@@ -2,6 +2,8 @@
 // scripts/run-pr.mjs
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { analyze } from '../analyzer/src/index.mjs';
@@ -68,6 +70,20 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// True when this module is the process entrypoint. Compares realpath-resolved
+// file URLs rather than `file://` + argv[1]: when the script is invoked through
+// a symlink (e.g. ~/.claude/skills/<name> -> the checkout), Node resolves
+// import.meta.url to the REAL path while argv[1] keeps the symlinked one, so a
+// naive comparison is false and main() silently never runs — exit 0, no output.
+function isEntrypoint(metaUrl) {
+  if (!process.argv[1]) return false;
+  try {
+    return metaUrl === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isEntrypoint(import.meta.url)) {
   main().catch((e) => { console.error(`[run-pr] ${e?.message ?? e}`); process.exit(1); });
 }
