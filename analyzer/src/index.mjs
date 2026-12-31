@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // analyzer/src/index.mjs
 import { writeFileSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { loadConfig } from './config.mjs';
 import { loadProject, computeComplexity, computeAbstractness, computeCohesion, computeConascence } from './ast.mjs';
 import { analyzeDependencies } from './dependencies.mjs';
@@ -34,7 +36,21 @@ export async function analyze(dir, { changed = [] } = {}) {
 }
 
 // CLI
-if (import.meta.url === `file://${process.argv[1]}`) {
+// True when this module is the process entrypoint. Compares realpath-resolved
+// file URLs rather than `file://` + argv[1]: when the script is invoked through
+// a symlink (e.g. ~/.claude/skills/<name> -> the checkout), Node resolves
+// import.meta.url to the REAL path while argv[1] keeps the symlinked one, so a
+// naive comparison is false and main() silently never runs — exit 0, no output.
+function isEntrypoint(metaUrl) {
+  if (!process.argv[1]) return false;
+  try {
+    return metaUrl === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isEntrypoint(import.meta.url)) {
   const args = process.argv.slice(2);
   const dir = args[0];
   const changedArg = valueAfterFlag(args, '--changed');
